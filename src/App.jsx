@@ -5961,6 +5961,168 @@ function AttendanceCertView({ patients }) {
   );
 }
 
+// ── Módulo Órdenes médicas ─────────────────────────────────────────
+function MedicalOrderView({ patients }) {
+  const defaultForm = { name: "", rut: "", treatment: "", rp: "", date: today(), city: "Temuco" };
+  const [form, setForm] = useState(defaultForm);
+  const [sugg, setSugg] = useState([]);
+  const [rpEdited, setRpEdited] = useState(false);
+
+  const inputStyle = { width: "100%", padding: "9px 12px", border: `1px solid ${COLORS.border}`, borderRadius: 8, fontSize: 14, color: COLORS.text, background: COLORS.bg, boxSizing: "border-box" };
+  const labelStyle = { color: COLORS.textMuted, fontSize: 12, display: "block", marginBottom: 4 };
+
+  const handleName = (val) => {
+    setForm(f => ({ ...f, name: val }));
+    const q = val.trim().toLowerCase();
+    if (!q) { setSugg([]); return; }
+    setSugg(patients.filter(p => p.name?.toLowerCase().includes(q)).slice(0, 6));
+  };
+  const handleTreatment = (val) => setForm(f => ({ ...f, treatment: val, rp: rpEdited ? f.rp : val }));
+
+  const longDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  const canGenerate = form.name.trim() && form.rp.trim() && form.date;
+
+  const generatePDF = () => {
+    if (!canGenerate) return;
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
+    // Header
+    doc.setFillColor(30, 58, 110);
+    doc.rect(0, 0, 210, 34, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(20);
+    doc.setFont("helvetica", "bold");
+    doc.text("Clínica Olimpia", 14, 15);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text("Arturo Prat 350, Of. 506 · Temuco, La Araucanía", 14, 22);
+    doc.text("Dra. María Florencia Muñoz · Cirujano Dentista", 14, 28);
+
+    // Título
+    doc.setTextColor(30, 58, 110);
+    doc.setFontSize(17);
+    doc.setFont("helvetica", "bold");
+    doc.text("ORDEN MÉDICA", 105, 48, { align: "center" });
+    doc.setDrawColor(37, 99, 235);
+    doc.setLineWidth(0.6);
+    doc.line(75, 52, 135, 52);
+
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 116, 139);
+    doc.text(`${form.city.trim() || "Temuco"}, ${longDate(form.date)}`, 196, 62, { align: "right" });
+
+    // Datos del paciente
+    let y = 76;
+    doc.setFontSize(12);
+    doc.setTextColor(30, 41, 59);
+    const field = (label, value) => {
+      doc.setFont("helvetica", "bold");
+      doc.text(label, 20, y);
+      const w = doc.getTextWidth(label);
+      doc.setFont("helvetica", "normal");
+      doc.text(value, 20 + w + 2, y);
+      y += 9;
+    };
+    field("Paciente:", form.name.trim());
+    if (form.rut.trim()) field("RUT:", form.rut.trim());
+
+    // Rp.
+    y += 8;
+    doc.setFont("helvetica", "bolditalic");
+    doc.setFontSize(20);
+    doc.setTextColor(30, 58, 110);
+    doc.text("Rp.", 20, y);
+    y += 10;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(13);
+    doc.setTextColor(30, 41, 59);
+    const rpLines = doc.splitTextToSize(form.rp.trim(), 160);
+    doc.text(rpLines, 30, y, { lineHeightFactor: 1.6 });
+    y += rpLines.length * 8 + 6;
+
+    // Firma y timbre de la Dra.
+    const sigW = 50, sigH = sigW / FIRMA_TIMBRE_RATIO;
+    const sigY = Math.min(Math.max(y + 24, 190), 282 - sigH - 6);
+    doc.addImage(FIRMA_TIMBRE, "PNG", 105 - sigW / 2, sigY, sigW, sigH);
+
+    // Footer
+    doc.setFillColor(240, 244, 248);
+    doc.rect(0, 282, 210, 15, "F");
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "italic");
+    doc.setTextColor(148, 163, 184);
+    doc.text("Clínica Estética y Dental Olimpia · Arturo Prat 350, Of. 506, Temuco", 105, 291, { align: "center" });
+
+    doc.save(`Orden_Medica_${form.name.trim().replace(/\s+/g, "_")}_${form.date}.pdf`);
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 560 }}>
+      <div>
+        <h2 style={{ margin: 0, color: COLORS.text, fontSize: 20 }}>📝 Órdenes médicas</h2>
+        <p style={{ margin: "4px 0 0", color: COLORS.textMuted, fontSize: 13 }}>Genera una orden en PDF con la indicación (Rp.), firma y timbre de la Dra.</p>
+      </div>
+
+      <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ position: "relative" }}>
+          <label style={labelStyle}>Paciente *</label>
+          <input value={form.name} onChange={e => handleName(e.target.value)} placeholder="Escribe un nombre o busca un paciente..." style={inputStyle} />
+          {sugg.length > 0 && (
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 10, zIndex: 300, boxShadow: "0 8px 24px rgba(0,0,0,0.12)", marginTop: 4 }}>
+              {sugg.map(p => (
+                <div key={p.id} onClick={() => { setForm(f => ({ ...f, name: p.name, rut: p.rut || f.rut })); setSugg([]); }}
+                  style={{ padding: "10px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", borderBottom: `1px solid ${COLORS.border}` }}
+                  onMouseEnter={e => e.currentTarget.style.background = COLORS.bg}
+                  onMouseLeave={e => e.currentTarget.style.background = ""}>
+                  <span style={{ fontWeight: 600 }}>{p.name}</span>
+                  {p.rut && <span style={{ color: COLORS.textMuted, fontSize: 12 }}>{p.rut}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label style={labelStyle}>RUT</label>
+          <input value={form.rut} onChange={e => setForm(f => ({ ...f, rut: e.target.value }))} placeholder="12.345.678-9" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Tratamiento</label>
+          <input list="order-treatments" value={form.treatment} onChange={e => handleTreatment(e.target.value)} placeholder="Elige de la lista o escribe uno" style={inputStyle} />
+          <datalist id="order-treatments">
+            {treatmentCatalog.map(t => <option key={t} value={t} />)}
+          </datalist>
+        </div>
+
+        <div>
+          <label style={labelStyle}>Rp. (indicación) *</label>
+          <textarea value={form.rp} onChange={e => { setRpEdited(true); setForm(f => ({ ...f, rp: e.target.value })); }} rows={4}
+            placeholder="Ej: Rehabilitación con base metálica superior" style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }} />
+          <div style={{ color: COLORS.textDim, fontSize: 11, marginTop: 4 }}>Al elegir un tratamiento se copia aquí; puedes editarlo o agregar más detalle.</div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+          <div>
+            <label style={labelStyle}>Ciudad</label>
+            <input value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Fecha *</label>
+            <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} style={inputStyle} />
+          </div>
+        </div>
+
+        <button onClick={generatePDF} disabled={!canGenerate}
+          style={{ background: canGenerate ? "#7c3aed" : COLORS.textDim, color: "#fff", border: "none", borderRadius: 10, padding: "12px", fontWeight: 700, cursor: canGenerate ? "pointer" : "not-allowed", fontSize: 15 }}>
+          📝 Generar orden PDF
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   // Mostrar formulario público si la URL tiene #registro
   if (window.location.hash === "#registro") return <RegistroView />;
@@ -6152,6 +6314,7 @@ export default function App() {
         { id: "treatments",     label: "Historial Clínico", icon: "🦷" },
         { id: "budgets",        label: "Presupuestos",      icon: "📋" },
         { id: "certificates",   label: "Certificados",      icon: "📄" },
+        { id: "orders",         label: "Órdenes médicas",   icon: "📝" },
         { id: "aesthetic",      label: "Estética Dental",   icon: "✨" },
         { id: "endodontics",    label: "Endodoncia",        icon: "🦷" },
         { id: "orthodontics",   label: "Ortodoncia",        icon: "🔧" },
@@ -6269,6 +6432,7 @@ export default function App() {
                 {view === "treatments"  && <TreatmentsView treatments={treatments} setTreatments={setTreatments} patients={patients} />}
                 {view === "budgets"     && <BudgetView budgets={budgets} setBudgets={setBudgets} patients={patients} treatments={treatments} setTreatments={setTreatments} />}
                 {view === "certificates" && <AttendanceCertView patients={patients} />}
+                {view === "orders"       && <MedicalOrderView patients={patients} />}
                 {view === "aesthetic"    && <AestheticView aestheticCases={aestheticCases} setAestheticCases={setAestheticCases} patients={patients} />}
                 {view === "endodontics"  && <EndodonciaView cases={endodonticsCases} setCases={setEndodonticsCases} patients={patients} />}
                 {view === "orthodontics" && <OrtodonciaView cases={orthodonticsCases} setCases={setOrthodonticsCases} patients={patients} setPatients={setPatients} />}
